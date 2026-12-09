@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nox.financialrecord.data.local.NoxDatabase
 import com.nox.financialrecord.data.repository.NoxRepository
 import com.nox.financialrecord.data.repository.TransactionRepository
+import com.nox.financialrecord.data.repository.TransferRepository
 import com.nox.financialrecord.ui.dashboard.*
 import com.nox.financialrecord.ui.theme.NoXFinancialRecordTheme
 import com.nox.financialrecord.ui.transactions.*
@@ -24,10 +25,15 @@ private data class ActiveTransactionSheet(
     val initialWallet: WalletType?
 )
 
+private data class ActiveTransferSheet(
+    val initialFromWallet: WalletType?
+)
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var dashboardViewModel: DashboardViewModel
     private lateinit var transactionFormViewModel: TransactionFormViewModel
+    private lateinit var transferViewModel: TransferViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +47,10 @@ class MainActivity : ComponentActivity() {
             this,
             TransactionFormViewModelFactory(TransactionRepository(database))
         )[TransactionFormViewModel::class.java]
+        transferViewModel = ViewModelProvider(
+            this,
+            TransferViewModelFactory(TransferRepository(database))
+        )[TransferViewModel::class.java]
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -50,7 +60,8 @@ class MainActivity : ComponentActivity() {
             NoXFinancialRecordTheme {
                 NoXDashboardHost(
                     dashboardViewModel = dashboardViewModel,
-                    transactionFormViewModel = transactionFormViewModel
+                    transactionFormViewModel = transactionFormViewModel,
+                    transferViewModel = transferViewModel
                 )
             }
         }
@@ -60,7 +71,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NoXDashboardHost(
     dashboardViewModel: DashboardViewModel,
-    transactionFormViewModel: TransactionFormViewModel
+    transactionFormViewModel: TransactionFormViewModel,
+    transferViewModel: TransferViewModel
 ) {
     val hostState by dashboardViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -69,6 +81,7 @@ private fun NoXDashboardHost(
 
     var openingError by remember { mutableStateOf<String?>(null) }
     var activeSheet by remember { mutableStateOf<ActiveTransactionSheet?>(null) }
+    var activeTransferSheet by remember { mutableStateOf<ActiveTransferSheet?>(null) }
 
     // Auto-hide Current Balance when app moves to background
     DisposableEffect(lifecycleOwner) {
@@ -109,8 +122,7 @@ private fun NoXDashboardHost(
             activeSheet = ActiveTransactionSheet(TransactionFormMode.SPEND, wallet)
         },
         onTransferClick = { wallet ->
-            val target = wallet?.displayName ?: "Wallets"
-            showInfo("Self Transfer ($target) — Phase 5 mein active hoga")
+            activeTransferSheet = ActiveTransferSheet(wallet)
         },
         onHistoryClick = { wallet ->
             val target = wallet?.displayName ?: "All Wallets"
@@ -135,6 +147,18 @@ private fun NoXDashboardHost(
             onDismiss = { activeSheet = null },
             onSuccess = { message ->
                 activeSheet = null
+                showInfo(message)
+            }
+        )
+    }
+
+    activeTransferSheet?.let { sheet ->
+        SelfTransferBottomSheet(
+            initialFromWallet = sheet.initialFromWallet,
+            viewModel = transferViewModel,
+            onDismiss = { activeTransferSheet = null },
+            onSuccess = { message ->
+                activeTransferSheet = null
                 showInfo(message)
             }
         )
