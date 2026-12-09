@@ -6,40 +6,41 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nox.financialrecord.data.local.NoxDatabase
 import com.nox.financialrecord.data.repository.NoxRepository
-import com.nox.financialrecord.ui.dashboard.DashboardScreen
-import com.nox.financialrecord.ui.dashboard.DashboardViewModel
-import com.nox.financialrecord.ui.dashboard.DashboardViewModelFactory
-import com.nox.financialrecord.ui.dashboard.OpeningBalanceDialog
+import com.nox.financialrecord.data.repository.TransactionRepository
+import com.nox.financialrecord.ui.dashboard.*
 import com.nox.financialrecord.ui.theme.NoXFinancialRecordTheme
+import com.nox.financialrecord.ui.transactions.*
 import kotlinx.coroutines.launch
+
+private data class ActiveTransactionSheet(
+    val mode: TransactionFormMode,
+    val initialWallet: WalletType?
+)
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var dashboardViewModel: DashboardViewModel
+    private lateinit var transactionFormViewModel: TransactionFormViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val database = NoxDatabase.getInstance(applicationContext)
-        val repository = NoxRepository(database)
         dashboardViewModel = ViewModelProvider(
             this,
-            DashboardViewModelFactory(repository)
+            DashboardViewModelFactory(NoxRepository(database))
         )[DashboardViewModel::class.java]
+        transactionFormViewModel = ViewModelProvider(
+            this,
+            TransactionFormViewModelFactory(TransactionRepository(database))
+        )[TransactionFormViewModel::class.java]
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -47,25 +48,33 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             NoXFinancialRecordTheme {
-                NoXDashboardHost(viewModel = dashboardViewModel)
+                NoXDashboardHost(
+                    dashboardViewModel = dashboardViewModel,
+                    transactionFormViewModel = transactionFormViewModel
+                )
             }
         }
     }
 }
 
 @Composable
-private fun NoXDashboardHost(viewModel: DashboardViewModel) {
-    val hostState by viewModel.uiState.collectAsState()
+private fun NoXDashboardHost(
+    dashboardViewModel: DashboardViewModel,
+    transactionFormViewModel: TransactionFormViewModel
+) {
+    val hostState by dashboardViewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+
     var openingError by remember { mutableStateOf<String?>(null) }
+    var activeSheet by remember { mutableStateOf<ActiveTransactionSheet?>(null) }
 
     // Auto-hide Current Balance when app moves to background
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                viewModel.lockCurrentBalance()
+                dashboardViewModel.lockCurrentBalance()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -85,7 +94,7 @@ private fun NoXDashboardHost(viewModel: DashboardViewModel) {
         state = hostState.dashboard,
         snackbarHostState = snackbarHostState,
         onToggleCurrentVisibility = {
-            val unlocked = viewModel.toggleCurrentBalanceVisibility()
+            val unlocked = dashboardViewModel.toggleCurrentBalanceVisibility()
             val status = if (unlocked) {
                 "Current Balance visible (PIN lock Phase 7 mein add hoga)"
             } else {
@@ -94,12 +103,10 @@ private fun NoXDashboardHost(viewModel: DashboardViewModel) {
             showInfo(status)
         },
         onAddClick = { wallet ->
-            val target = wallet?.displayName ?: "Any Wallet"
-            showInfo("ADD Money ($target) — Phase 4 mein active hoga")
+            activeSheet = ActiveTransactionSheet(TransactionFormMode.ADD, wallet)
         },
         onSpendClick = { wallet ->
-            val target = wallet?.displayName ?: "Any Wallet"
-            showInfo("SPEND Money ($target) — Phase 4 mein active hoga")
+            activeSheet = ActiveTransactionSheet(TransactionFormMode.SPEND, wallet)
         },
         onTransferClick = { wallet ->
             val target = wallet?.displayName ?: "Wallets"
@@ -120,13 +127,26 @@ private fun NoXDashboardHost(viewModel: DashboardViewModel) {
         }
     )
 
+    activeSheet?.let { sheet ->
+        AddSpendBottomSheet(
+            mode = sheet.mode,
+            initialWallet = sheet.initialWallet,
+            viewModel = transactionFormViewModel,
+            onDismiss = { activeSheet = null },
+            onSuccess = { message ->
+                activeSheet = null
+                showInfo(message)
+            }
+        )
+    }
+
     if (hostState.showOpeningSetupDialog) {
         OpeningBalanceDialog(
             isSaving = hostState.isSavingOpening,
             errorMessage = openingError,
             onClearError = { openingError = null },
             onSave = { currentInput, myInput, savingsInput ->
-                viewModel.saveOpeningBalances(
+                dashboardViewModel.saveOpeningBalances(
                     currentInput = currentInput,
                     myBalanceInput = myInput,
                     savingsInput = savingsInput,
@@ -134,13 +154,11 @@ private fun NoXDashboardHost(viewModel: DashboardViewModel) {
                         openingError = null
                         showInfo("Opening balances saved offline!")
                     },
-                    onError = { err ->
-                        openingError = err
-                    }
+                    onError = { err -> openingError = err }
                 )
             },
             onSkip = {
-                viewModel.skipOpeningSetup {
+                dashboardViewModel.skipOpeningSetup {
                     openingError = null
                     showInfo("Wallets ₹0 se start ho gaye!")
                 }
