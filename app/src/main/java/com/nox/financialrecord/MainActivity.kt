@@ -5,29 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.nox.financialrecord.ui.dashboard.DashboardScreen
+import com.nox.financialrecord.ui.dashboard.DashboardUiState
+import com.nox.financialrecord.ui.theme.NoXFinancialRecordTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,112 +29,84 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = Color(0xFF050507)
-            ) {
-                PhaseOneStarterScreen()
+            NoXFinancialRecordTheme {
+                NoXDashboardHost()
             }
         }
     }
 }
 
 @Composable
-private fun PhaseOneStarterScreen() {
-    val backgroundBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF120C24),
-            Color(0xFF050507),
-            Color(0xFF050507)
-        )
-    )
+private fun NoXDashboardHost() {
+    var isCurrentUnlocked by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(backgroundBrush)
-            .safeDrawingPadding()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    color = Color(0xFF0E0E13),
-                    shape = RoundedCornerShape(24.dp)
-                )
-                .border(
-                    width = 1.dp,
-                    color = Color(0xFF8B5CF6).copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(24.dp)
-                )
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(
-                        color = Color(0xFF8B5CF6).copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = Color(0xFFA78BFA).copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = "THEME NoX • v1.0.0",
-                    color = Color(0xFFA78BFA),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.2.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = "NoX Financial Record",
-                color = Color(0xFFF5F3FF),
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "100% Offline Native Android App",
-                color = Color(0xFFA1A1AA),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = Color(0xFF16161F),
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Phase 1 Base Build Ready",
-                    color = Color(0xFF8B5CF6),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                )
+    // Auto-hide Current Balance when app moves to background
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                isCurrentUnlocked = false
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
+
+    fun showInfo(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val uiState = DashboardUiState(
+        currentBalancePaise = 0L,
+        myBalancePaise = 0L,
+        savingsBalancePaise = 0L,
+        isCurrentBalanceUnlocked = isCurrentUnlocked,
+        recentTransactions = emptyList()
+    )
+
+    DashboardScreen(
+        state = uiState,
+        snackbarHostState = snackbarHostState,
+        onToggleCurrentVisibility = {
+            isCurrentUnlocked = !isCurrentUnlocked
+            val status = if (isCurrentUnlocked) {
+                "Current Balance visible (PIN lock Phase 7 mein add hoga)"
+            } else {
+                "Current Balance hidden"
+            }
+            showInfo(status)
+        },
+        onAddClick = { wallet ->
+            val target = wallet?.displayName ?: "Any Wallet"
+            showInfo("ADD Money ($target) — Phase 4 mein active hoga")
+        },
+        onSpendClick = { wallet ->
+            val target = wallet?.displayName ?: "Any Wallet"
+            showInfo("SPEND Money ($target) — Phase 4 mein active hoga")
+        },
+        onTransferClick = { wallet ->
+            val target = wallet?.displayName ?: "Wallets"
+            showInfo("Self Transfer ($target) — Phase 5 mein active hoga")
+        },
+        onHistoryClick = { wallet ->
+            val target = wallet?.displayName ?: "All Wallets"
+            showInfo("$target History — Phase 6 mein active hoga")
+        },
+        onTransactionClick = { tx ->
+            showInfo("Transaction #${tx.id} detail — Phase 6 mein active hoga")
+        },
+        onReportsClick = {
+            showInfo("Reports & Charts — Phase 8 mein active hoga")
+        },
+        onSettingsClick = {
+            showInfo("Backup & Settings — Phase 9 & 10 mein active hoga")
+        }
+    )
 }
