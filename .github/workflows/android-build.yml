@@ -43,14 +43,43 @@ jobs:
           printf '%s' "$NOX_KEYSTORE_ENC" | tr -d '\r\n ' | base64 -d > /tmp/debug.keystore.enc
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
             -in /tmp/debug.keystore.enc \
-            -out "$KEY_DIR/debug.keystore" \
+            -out /tmp/nox-debug.keystore \
             -pass env:NOX_SIGNING_PASS
           rm -f /tmp/debug.keystore.enc
-          keytool -list -keystore "$KEY_DIR/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          cp /tmp/nox-debug.keystore "$KEY_DIR/debug.keystore"
+          keytool -list -keystore /tmp/nox-debug.keystore -storepass android -alias androiddebugkey >/dev/null
           echo "Fixed debug keystore restored!"
 
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
+
+      - name: Sign and Verify APK with Fixed Keystore
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(ls -1 "$SDK_DIR"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found in $SDK_DIR/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" sign \
+            --ks /tmp/nox-debug.keystore \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out /tmp/app-debug-signed.apk \
+            "$APK_PATH"
+          mv /tmp/app-debug-signed.apk "$APK_PATH"
+          APK_SHA=$("$APKSIGNER" verify --print-certs "$APK_PATH" | awk '/SHA-256 digest:/ {print tolower($NF); exit}')
+          KEY_SHA=$(keytool -J-Duser.language=en -list -v -keystore /tmp/nox-debug.keystore -storepass android -alias androiddebugkey | awk '/SHA256:/ {gsub(":", "", $2); print tolower($2); exit}')
+          rm -f /tmp/nox-debug.keystore
+          echo "Keystore SHA-256: $KEY_SHA"
+          echo "APK      SHA-256: $APK_SHA"
+          if [ -z "$APK_SHA" ] || [ "$APK_SHA" != "$KEY_SHA" ]; then
+            echo "ERROR: APK signature mismatch!"
+            exit 1
+          fi
+          echo "APK signature verified with fixed keystore!"
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
