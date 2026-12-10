@@ -10,6 +10,7 @@ import com.nox.financialrecord.data.local.NoxDatabase
 import com.nox.financialrecord.data.repository.BackupRepository
 import com.nox.financialrecord.data.repository.HistoryRepository
 import com.nox.financialrecord.data.repository.NoxRepository
+import com.nox.financialrecord.data.repository.SettingsRepository
 import com.nox.financialrecord.data.repository.TransactionRepository
 import com.nox.financialrecord.data.repository.TransferRepository
 import com.nox.financialrecord.data.security.PinSecurityRepository
@@ -46,10 +47,16 @@ class MainActivity : ComponentActivity() {
 
         val database = NoxDatabase.getInstance(applicationContext)
         val historyRepository = HistoryRepository(database)
+        val settingsRepository = SettingsRepository(database)
+        val pinSecurityRepository = PinSecurityRepository(VaultCryptoStore(applicationContext))
 
         dashboardViewModel = ViewModelProvider(
             this,
-            DashboardViewModelFactory(NoxRepository(database))
+            DashboardViewModelFactory(
+                repository = NoxRepository(database),
+                settingsRepository = settingsRepository,
+                noxDao = database.noxDao()
+            )
         )[DashboardViewModel::class.java]
         transactionFormViewModel = ViewModelProvider(
             this,
@@ -65,9 +72,7 @@ class MainActivity : ComponentActivity() {
         )[HistoryViewModel::class.java]
         vaultPinViewModel = ViewModelProvider(
             this,
-            VaultPinViewModelFactory(
-                PinSecurityRepository(VaultCryptoStore(applicationContext))
-            )
+            VaultPinViewModelFactory(pinSecurityRepository)
         )[VaultPinViewModel::class.java]
         reportsViewModel = ViewModelProvider(
             this,
@@ -75,7 +80,11 @@ class MainActivity : ComponentActivity() {
         )[ReportsViewModel::class.java]
         settingsViewModel = ViewModelProvider(
             this,
-            SettingsViewModelFactory(BackupRepository(database))
+            SettingsViewModelFactory(
+                backupRepository = BackupRepository(database),
+                settingsRepository = settingsRepository,
+                pinSecurityRepository = pinSecurityRepository
+            )
         )[SettingsViewModel::class.java]
 
         enableEdgeToEdge(
