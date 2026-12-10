@@ -114,4 +114,39 @@ interface NoxDao {
 
     @Query("DELETE FROM custom_tags WHERE id = :id")
     suspend fun deleteTagById(id: Long)
+
+    // --- Backup & Restore Helpers ---
+
+    @Query("SELECT * FROM transactions ORDER BY timestampMillis ASC, id ASC")
+    suspend fun getAllTransactionsOnce(): List<TransactionEntity>
+
+    @Query("SELECT * FROM app_meta ORDER BY `key` ASC")
+    suspend fun getAllMetaOnce(): List<AppMetaEntity>
+
+    @Query("SELECT * FROM custom_tags ORDER BY id ASC")
+    suspend fun getAllCustomTagsOnce(): List<CustomTagEntity>
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAllTransactions()
+
+    @Query("DELETE FROM wallets")
+    suspend fun deleteAllWallets()
+
+    @Query("DELETE FROM app_meta")
+    suspend fun deleteAllMeta()
+
+    @Query("DELETE FROM custom_tags")
+    suspend fun deleteAllCustomTags()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllWallets(wallets: List<WalletEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllTransactions(transactions: List<TransactionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllMeta(meta: List<AppMetaEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllCustomTags(tags: List<CustomTagEntity>)
 }
