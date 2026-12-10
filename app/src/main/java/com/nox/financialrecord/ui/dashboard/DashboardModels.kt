@@ -41,12 +41,39 @@ data class RecentTransactionUi(
     val timestampMillis: Long
 )
 
+data class LowBalanceAlertItem(
+    val walletName: String,
+    val balancePaise: Long
+)
+
+data class DashboardAlertsUi(
+    val monthlyBudgetPaise: Long = 0L,
+    val monthlySpentPaise: Long = 0L,
+    val savingsGoalPaise: Long = 0L,
+    val savingsBalancePaise: Long = 0L,
+    val lowBalanceThresholdPaise: Long = 0L,
+    val lowBalanceAlerts: List<LowBalanceAlertItem> = emptyList()
+) {
+    val hasMonthlyBudget: Boolean
+        get() = monthlyBudgetPaise > 0L
+
+    val hasSavingsGoal: Boolean
+        get() = savingsGoalPaise > 0L
+
+    val hasLowBalanceAlerts: Boolean
+        get() = lowBalanceThresholdPaise > 0L && lowBalanceAlerts.isNotEmpty()
+
+    val hasAnyVisibleSection: Boolean
+        get() = hasMonthlyBudget || hasSavingsGoal || hasLowBalanceAlerts
+}
+
 data class DashboardUiState(
     val currentBalancePaise: Long = 0L,
     val myBalancePaise: Long = 0L,
     val savingsBalancePaise: Long = 0L,
     val isCurrentBalanceUnlocked: Boolean = false,
-    val recentTransactions: List<RecentTransactionUi> = emptyList()
+    val recentTransactions: List<RecentTransactionUi> = emptyList(),
+    val alerts: DashboardAlertsUi = DashboardAlertsUi()
 ) {
     val totalMoneyPaise: Long
         get() = currentBalancePaise + myBalancePaise + savingsBalancePaise
