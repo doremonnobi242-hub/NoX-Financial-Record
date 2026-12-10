@@ -13,11 +13,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nox.financialrecord.data.local.TransactionEntity
 import com.nox.financialrecord.ui.dashboard.*
 import com.nox.financialrecord.ui.history.*
+import com.nox.financialrecord.ui.reports.ReportsScreen
+import com.nox.financialrecord.ui.reports.ReportsViewModel
 import com.nox.financialrecord.ui.security.VaultPinDialogs
 import com.nox.financialrecord.ui.security.VaultPinViewModel
 import com.nox.financialrecord.ui.transactions.*
 import kotlinx.coroutines.launch
 
+private enum class NoxScreen { DASHBOARD, HISTORY, REPORTS }
 private data class ActiveTransactionSheet(val mode: TransactionFormMode, val initialWallet: WalletType?)
 private data class ActiveTransferSheet(val initialFromWallet: WalletType?)
 
@@ -27,7 +30,8 @@ fun NoXAppHost(
     transactionFormViewModel: TransactionFormViewModel,
     transferViewModel: TransferViewModel,
     historyViewModel: HistoryViewModel,
-    vaultPinViewModel: VaultPinViewModel
+    vaultPinViewModel: VaultPinViewModel,
+    reportsViewModel: ReportsViewModel
 ) {
     val hostState by dashboardViewModel.uiState.collectAsState()
     val historyState by historyViewModel.uiState.collectAsState()
@@ -37,7 +41,7 @@ fun NoXAppHost(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var showHistory by remember { mutableStateOf(false) }
+    var currentScreen by remember { mutableStateOf(NoxScreen.DASHBOARD) }
     var isVaultUnlocked by remember { mutableStateOf(false) }
     var showPinSetup by remember { mutableStateOf(false) }
     var showPinUnlock by remember { mutableStateOf(false) }
@@ -73,43 +77,52 @@ fun NoXAppHost(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (showHistory) {
-            HistoryScreen(
-                viewModel = historyViewModel,
-                onBack = { showHistory = false },
-                onTransactionClick = { selectedTx = it }
-            )
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(8.dp)
-            )
-        } else {
-            DashboardScreen(
-                state = hostState.dashboard,
-                snackbarHostState = snackbarHostState,
-                onToggleCurrentVisibility = {
-                    if (isVaultUnlocked) {
-                        dashboardViewModel.lockCurrentBalance()
-                        isVaultUnlocked = false
-                        showInfo("Current Balance hidden")
-                    } else {
-                        vaultPinViewModel.refreshStatus()
-                        pinError = null
-                        if (vaultPinViewModel.uiState.value.isPinConfigured) showPinUnlock = true else showPinSetup = true
-                    }
-                },
-                onAddClick = { activeSheet = ActiveTransactionSheet(TransactionFormMode.ADD, it) },
-                onSpendClick = { activeSheet = ActiveTransactionSheet(TransactionFormMode.SPEND, it) },
-                onTransferClick = { activeTransfer = ActiveTransferSheet(it) },
-                onHistoryClick = { wallet -> historyViewModel.openWithWallet(wallet); showHistory = true },
-                onTransactionClick = { tx ->
-                    historyViewModel.loadTransactionById(tx.id) { loaded ->
-                        if (loaded != null) selectedTx = loaded else showInfo("Transaction nahi mila")
-                    }
-                },
-                onReportsClick = { showInfo("Reports & Charts — Phase 8 mein active hoga") },
-                onSettingsClick = { showInfo("Backup & Settings — Phase 9 & 10 mein active hoga") }
-            )
+        when (currentScreen) {
+            NoxScreen.HISTORY -> {
+                HistoryScreen(
+                    viewModel = historyViewModel,
+                    onBack = { currentScreen = NoxScreen.DASHBOARD },
+                    onTransactionClick = { selectedTx = it }
+                )
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(8.dp)
+                )
+            }
+            NoxScreen.REPORTS -> {
+                ReportsScreen(
+                    viewModel = reportsViewModel,
+                    onBack = { currentScreen = NoxScreen.DASHBOARD }
+                )
+            }
+            NoxScreen.DASHBOARD -> {
+                DashboardScreen(
+                    state = hostState.dashboard,
+                    snackbarHostState = snackbarHostState,
+                    onToggleCurrentVisibility = {
+                        if (isVaultUnlocked) {
+                            dashboardViewModel.lockCurrentBalance()
+                            isVaultUnlocked = false
+                            showInfo("Current Balance hidden")
+                        } else {
+                            vaultPinViewModel.refreshStatus()
+                            pinError = null
+                            if (vaultPinViewModel.uiState.value.isPinConfigured) showPinUnlock = true else showPinSetup = true
+                        }
+                    },
+                    onAddClick = { activeSheet = ActiveTransactionSheet(TransactionFormMode.ADD, it) },
+                    onSpendClick = { activeSheet = ActiveTransactionSheet(TransactionFormMode.SPEND, it) },
+                    onTransferClick = { activeTransfer = ActiveTransferSheet(it) },
+                    onHistoryClick = { wallet -> historyViewModel.openWithWallet(wallet); currentScreen = NoxScreen.HISTORY },
+                    onTransactionClick = { tx ->
+                        historyViewModel.loadTransactionById(tx.id) { loaded ->
+                            if (loaded != null) selectedTx = loaded else showInfo("Transaction nahi mila")
+                        }
+                    },
+                    onReportsClick = { currentScreen = NoxScreen.REPORTS },
+                    onSettingsClick = { showInfo("Backup & Settings — Phase 9 & 10 mein active hoga") }
+                )
+            }
         }
     }
 
