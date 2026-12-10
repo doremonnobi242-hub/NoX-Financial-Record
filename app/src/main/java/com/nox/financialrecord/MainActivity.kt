@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
 import com.nox.financialrecord.data.local.NoxDatabase
+import com.nox.financialrecord.data.repository.BackupRepository
 import com.nox.financialrecord.data.repository.HistoryRepository
 import com.nox.financialrecord.data.repository.NoxRepository
 import com.nox.financialrecord.data.repository.TransactionRepository
@@ -22,6 +23,8 @@ import com.nox.financialrecord.ui.reports.ReportsViewModel
 import com.nox.financialrecord.ui.reports.ReportsViewModelFactory
 import com.nox.financialrecord.ui.security.VaultPinViewModel
 import com.nox.financialrecord.ui.security.VaultPinViewModelFactory
+import com.nox.financialrecord.ui.settings.SettingsViewModel
+import com.nox.financialrecord.ui.settings.SettingsViewModelFactory
 import com.nox.financialrecord.ui.theme.NoXFinancialRecordTheme
 import com.nox.financialrecord.ui.transactions.TransactionFormViewModel
 import com.nox.financialrecord.ui.transactions.TransactionFormViewModelFactory
@@ -36,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var historyViewModel: HistoryViewModel
     private lateinit var vaultPinViewModel: VaultPinViewModel
     private lateinit var reportsViewModel: ReportsViewModel
+    private lateinit var settingsViewModel: SettingsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +73,10 @@ class MainActivity : ComponentActivity() {
             this,
             ReportsViewModelFactory(historyRepository)
         )[ReportsViewModel::class.java]
+        settingsViewModel = ViewModelProvider(
+            this,
+            SettingsViewModelFactory(BackupRepository(database))
+        )[SettingsViewModel::class.java]
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -82,7 +90,8 @@ class MainActivity : ComponentActivity() {
                     transferViewModel = transferViewModel,
                     historyViewModel = historyViewModel,
                     vaultPinViewModel = vaultPinViewModel,
-                    reportsViewModel = reportsViewModel
+                    reportsViewModel = reportsViewModel,
+                    settingsViewModel = settingsViewModel
                 )
             }
         }
