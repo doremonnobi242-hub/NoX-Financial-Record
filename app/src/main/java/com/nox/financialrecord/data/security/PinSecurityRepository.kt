@@ -61,6 +61,37 @@ class PinSecurityRepository(
         }
     }
 
+    fun changePrimaryPin(
+        currentPin: String,
+        newPrimaryPin: String,
+        confirmNewPin: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): PinActionResult {
+        val lockout = remainingLockoutSeconds(nowMillis)
+        if (lockout > 0L) return PinActionResult.LockedOut(lockout)
+        if (!isPinConfigured()) return PinActionResult.Error("Pehle Dashboard se Vault PIN set karo")
+        if (currentPin.isBlank()) return PinActionResult.Error("Current PIN enter karo")
+
+        if (!store.verifyHashedSecret(KEY_PRIMARY_PIN, currentPin)) {
+            return registerFailedAttempt("Galat Current PIN", nowMillis)
+        }
+
+        validatePinFormat(newPrimaryPin, "Naya PIN")?.let { return PinActionResult.Error(it) }
+        if (newPrimaryPin != confirmNewPin) {
+            return PinActionResult.Error("Confirm PIN match nahi kar raha")
+        }
+        if (newPrimaryPin == currentPin) {
+            return PinActionResult.Error("Naya PIN purane PIN se alag hona chahiye")
+        }
+        if (store.verifyHashedSecret(KEY_RECOVERY_PIN, newPrimaryPin)) {
+            return PinActionResult.Error("Naya PIN aur Recovery PIN same nahi ho sakte")
+        }
+
+        store.saveHashedSecret(KEY_PRIMARY_PIN, newPrimaryPin)
+        clearFailureState()
+        return PinActionResult.Success
+    }
+
     fun resetPinWithRecovery(
         recoveryPin: String,
         newPrimaryPin: String,
