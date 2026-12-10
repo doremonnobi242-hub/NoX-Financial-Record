@@ -112,6 +112,15 @@ fun DashboardScreen(
                     )
                 }
 
+                if (state.alerts.hasAnyVisibleSection) {
+                    item(key = "alerts") {
+                        DashboardAlertsSection(
+                            alerts = state.alerts,
+                            onManageLimitsClick = onSettingsClick
+                        )
+                    }
+                }
+
                 item(key = "wallets_title") {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
