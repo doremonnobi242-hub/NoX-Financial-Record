@@ -18,6 +18,8 @@ import com.nox.financialrecord.ui.dashboard.DashboardViewModel
 import com.nox.financialrecord.ui.dashboard.DashboardViewModelFactory
 import com.nox.financialrecord.ui.history.HistoryViewModel
 import com.nox.financialrecord.ui.history.HistoryViewModelFactory
+import com.nox.financialrecord.ui.reports.ReportsViewModel
+import com.nox.financialrecord.ui.reports.ReportsViewModelFactory
 import com.nox.financialrecord.ui.security.VaultPinViewModel
 import com.nox.financialrecord.ui.security.VaultPinViewModelFactory
 import com.nox.financialrecord.ui.theme.NoXFinancialRecordTheme
@@ -33,11 +35,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var transferViewModel: TransferViewModel
     private lateinit var historyViewModel: HistoryViewModel
     private lateinit var vaultPinViewModel: VaultPinViewModel
+    private lateinit var reportsViewModel: ReportsViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val database = NoxDatabase.getInstance(applicationContext)
+        val historyRepository = HistoryRepository(database)
+
         dashboardViewModel = ViewModelProvider(
             this,
             DashboardViewModelFactory(NoxRepository(database))
@@ -52,7 +57,7 @@ class MainActivity : ComponentActivity() {
         )[TransferViewModel::class.java]
         historyViewModel = ViewModelProvider(
             this,
-            HistoryViewModelFactory(HistoryRepository(database))
+            HistoryViewModelFactory(historyRepository)
         )[HistoryViewModel::class.java]
         vaultPinViewModel = ViewModelProvider(
             this,
@@ -60,6 +65,10 @@ class MainActivity : ComponentActivity() {
                 PinSecurityRepository(VaultCryptoStore(applicationContext))
             )
         )[VaultPinViewModel::class.java]
+        reportsViewModel = ViewModelProvider(
+            this,
+            ReportsViewModelFactory(historyRepository)
+        )[ReportsViewModel::class.java]
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -72,7 +81,8 @@ class MainActivity : ComponentActivity() {
                     transactionFormViewModel = transactionFormViewModel,
                     transferViewModel = transferViewModel,
                     historyViewModel = historyViewModel,
-                    vaultPinViewModel = vaultPinViewModel
+                    vaultPinViewModel = vaultPinViewModel,
+                    reportsViewModel = reportsViewModel
                 )
             }
         }
