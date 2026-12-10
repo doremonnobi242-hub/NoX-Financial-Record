@@ -1,0 +1,55 @@
+name: One-Time Generate Signing Key
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check signing password secret
+        env:
+          NOX_SIGNING_PASS: ${{ secrets.NOX_SIGNING_PASS }}
+        run: |
+          if [ -z "$NOX_SIGNING_PASS" ]; then
+            echo "ERROR: NOX_SIGNING_PASS secret missing!"
+            exit 1
+          fi
+
+      - name: Generate and AES-256 encrypt fixed debug keystore
+        env:
+          NOX_SIGNING_PASS: ${{ secrets.NOX_SIGNING_PASS }}
+        run: |
+          keytool -genkeypair \
+            -keystore debug.keystore \
+            -storetype PKCS12 \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=NoX Financial Record,O=NoX,C=IN"
+
+          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt \
+            -in debug.keystore \
+            -out debug.keystore.enc \
+            -pass env:NOX_SIGNING_PASS
+
+          base64 debug.keystore.enc > nox-keystore-enc.txt
+
+          tr -d '\r\n ' < nox-keystore-enc.txt | base64 -d > verify.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 \
+            -in verify.enc \
+            -out verify.keystore \
+            -pass env:NOX_SIGNING_PASS
+          keytool -list -keystore verify.keystore -storepass android -alias androiddebugkey >/dev/null
+          echo "Keystore generated, encrypted, and verified!"
+
+      - name: Upload encrypted keystore text
+        uses: actions/upload-artifact@v4
+        with:
+          name: nox-encrypted-keystore
+          path: nox-keystore-enc.txt
+          retention-days: 1
+          
