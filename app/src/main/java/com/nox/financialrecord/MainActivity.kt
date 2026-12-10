@@ -11,11 +11,15 @@ import com.nox.financialrecord.data.repository.HistoryRepository
 import com.nox.financialrecord.data.repository.NoxRepository
 import com.nox.financialrecord.data.repository.TransactionRepository
 import com.nox.financialrecord.data.repository.TransferRepository
+import com.nox.financialrecord.data.security.PinSecurityRepository
+import com.nox.financialrecord.data.security.VaultCryptoStore
 import com.nox.financialrecord.ui.NoXAppHost
 import com.nox.financialrecord.ui.dashboard.DashboardViewModel
 import com.nox.financialrecord.ui.dashboard.DashboardViewModelFactory
 import com.nox.financialrecord.ui.history.HistoryViewModel
 import com.nox.financialrecord.ui.history.HistoryViewModelFactory
+import com.nox.financialrecord.ui.security.VaultPinViewModel
+import com.nox.financialrecord.ui.security.VaultPinViewModelFactory
 import com.nox.financialrecord.ui.theme.NoXFinancialRecordTheme
 import com.nox.financialrecord.ui.transactions.TransactionFormViewModel
 import com.nox.financialrecord.ui.transactions.TransactionFormViewModelFactory
@@ -28,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var transactionFormViewModel: TransactionFormViewModel
     private lateinit var transferViewModel: TransferViewModel
     private lateinit var historyViewModel: HistoryViewModel
+    private lateinit var vaultPinViewModel: VaultPinViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +54,12 @@ class MainActivity : ComponentActivity() {
             this,
             HistoryViewModelFactory(HistoryRepository(database))
         )[HistoryViewModel::class.java]
+        vaultPinViewModel = ViewModelProvider(
+            this,
+            VaultPinViewModelFactory(
+                PinSecurityRepository(VaultCryptoStore(applicationContext))
+            )
+        )[VaultPinViewModel::class.java]
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -60,7 +71,8 @@ class MainActivity : ComponentActivity() {
                     dashboardViewModel = dashboardViewModel,
                     transactionFormViewModel = transactionFormViewModel,
                     transferViewModel = transferViewModel,
-                    historyViewModel = historyViewModel
+                    historyViewModel = historyViewModel,
+                    vaultPinViewModel = vaultPinViewModel
                 )
             }
         }
