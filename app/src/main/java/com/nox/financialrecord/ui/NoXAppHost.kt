@@ -13,6 +13,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.nox.financialrecord.data.local.TransactionEntity
 import com.nox.financialrecord.ui.dashboard.*
 import com.nox.financialrecord.ui.history.*
+import com.nox.financialrecord.ui.security.VaultPinDialogs
+import com.nox.financialrecord.ui.security.VaultPinViewModel
 import com.nox.financialrecord.ui.transactions.*
 import kotlinx.coroutines.launch
 
@@ -24,7 +26,8 @@ fun NoXAppHost(
     dashboardViewModel: DashboardViewModel,
     transactionFormViewModel: TransactionFormViewModel,
     transferViewModel: TransferViewModel,
-    historyViewModel: HistoryViewModel
+    historyViewModel: HistoryViewModel,
+    vaultPinViewModel: VaultPinViewModel
 ) {
     val hostState by dashboardViewModel.uiState.collectAsState()
     val historyState by historyViewModel.uiState.collectAsState()
@@ -35,6 +38,10 @@ fun NoXAppHost(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showHistory by remember { mutableStateOf(false) }
+    var isVaultUnlocked by remember { mutableStateOf(false) }
+    var showPinSetup by remember { mutableStateOf(false) }
+    var showPinUnlock by remember { mutableStateOf(false) }
+    var pinError by remember { mutableStateOf<String?>(null) }
     var openingError by remember { mutableStateOf<String?>(null) }
     var activeSheet by remember { mutableStateOf<ActiveTransactionSheet?>(null) }
     var activeTransfer by remember { mutableStateOf<ActiveTransferSheet?>(null) }
@@ -42,9 +49,17 @@ fun NoXAppHost(
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var editError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(Unit) {
+        dashboardViewModel.lockCurrentBalance()
+        isVaultUnlocked = false
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) dashboardViewModel.lockCurrentBalance()
+            if (event == Lifecycle.Event.ON_STOP) {
+                dashboardViewModel.lockCurrentBalance()
+                isVaultUnlocked = false
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -73,8 +88,15 @@ fun NoXAppHost(
                 state = hostState.dashboard,
                 snackbarHostState = snackbarHostState,
                 onToggleCurrentVisibility = {
-                    val unlocked = dashboardViewModel.toggleCurrentBalanceVisibility()
-                    showInfo(if (unlocked) "Current Balance visible (PIN lock Phase 7 mein)" else "Current Balance hidden")
+                    if (isVaultUnlocked) {
+                        dashboardViewModel.lockCurrentBalance()
+                        isVaultUnlocked = false
+                        showInfo("Current Balance hidden")
+                    } else {
+                        vaultPinViewModel.refreshStatus()
+                        pinError = null
+                        if (vaultPinViewModel.uiState.value.isPinConfigured) showPinUnlock = true else showPinSetup = true
+                    }
                 },
                 onAddClick = { activeSheet = ActiveTransactionSheet(TransactionFormMode.ADD, it) },
                 onSpendClick = { activeSheet = ActiveTransactionSheet(TransactionFormMode.SPEND, it) },
@@ -90,6 +112,20 @@ fun NoXAppHost(
             )
         }
     }
+
+    VaultPinDialogs(
+        viewModel = vaultPinViewModel,
+        showSetup = showPinSetup,
+        showUnlock = showPinUnlock,
+        errorMessage = pinError,
+        onErrorChange = { pinError = it },
+        onDismissAll = { showPinSetup = false; showPinUnlock = false },
+        onUnlocked = { msg ->
+            dashboardViewModel.lockCurrentBalance()
+            isVaultUnlocked = dashboardViewModel.toggleCurrentBalanceVisibility()
+            showInfo(msg)
+        }
+    )
 
     activeSheet?.let { sheet ->
         AddSpendBottomSheet(
