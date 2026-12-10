@@ -17,10 +17,12 @@ import com.nox.financialrecord.ui.reports.ReportsScreen
 import com.nox.financialrecord.ui.reports.ReportsViewModel
 import com.nox.financialrecord.ui.security.VaultPinDialogs
 import com.nox.financialrecord.ui.security.VaultPinViewModel
+import com.nox.financialrecord.ui.settings.SettingsScreen
+import com.nox.financialrecord.ui.settings.SettingsViewModel
 import com.nox.financialrecord.ui.transactions.*
 import kotlinx.coroutines.launch
 
-private enum class NoxScreen { DASHBOARD, HISTORY, REPORTS }
+private enum class NoxScreen { DASHBOARD, HISTORY, REPORTS, SETTINGS }
 private data class ActiveTransactionSheet(val mode: TransactionFormMode, val initialWallet: WalletType?)
 private data class ActiveTransferSheet(val initialFromWallet: WalletType?)
 
@@ -31,7 +33,8 @@ fun NoXAppHost(
     transferViewModel: TransferViewModel,
     historyViewModel: HistoryViewModel,
     vaultPinViewModel: VaultPinViewModel,
-    reportsViewModel: ReportsViewModel
+    reportsViewModel: ReportsViewModel,
+    settingsViewModel: SettingsViewModel
 ) {
     val hostState by dashboardViewModel.uiState.collectAsState()
     val historyState by historyViewModel.uiState.collectAsState()
@@ -95,6 +98,17 @@ fun NoXAppHost(
                     onBack = { currentScreen = NoxScreen.DASHBOARD }
                 )
             }
+            NoxScreen.SETTINGS -> {
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    onBack = { currentScreen = NoxScreen.DASHBOARD },
+                    onShowMessage = { showInfo(it) }
+                )
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(8.dp)
+                )
+            }
             NoxScreen.DASHBOARD -> {
                 DashboardScreen(
                     state = hostState.dashboard,
@@ -120,7 +134,7 @@ fun NoXAppHost(
                         }
                     },
                     onReportsClick = { currentScreen = NoxScreen.REPORTS },
-                    onSettingsClick = { showInfo("Backup & Settings — Phase 9 & 10 mein active hoga") }
+                    onSettingsClick = { currentScreen = NoxScreen.SETTINGS }
                 )
             }
         }
